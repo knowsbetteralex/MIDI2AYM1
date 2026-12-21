@@ -140,6 +140,13 @@ acceptance remain the next integration stage. No SpaceCan assets or assembly
 were changed. AYM1 stays the default until that stage passes. Procedural
 instruments and phrase reuse are later experiments, outside AYM2 v1.
 
+## AYM3 proposal
+
+The [AYM3 v1 design and acceptance tests](docs/aym3_compression_spec.md) extend the
+phrase-reuse stage of the compression specification. The proposal covers a shared
+phrase dictionary, a portable bank and a compact sjasmplus export for SpaceCan.
+Implementation is pending. The current CLI, GUI and Auto selection still use AYM1 and AYM2.
+
 ## Format / conversion notes
 
 - Time map handles `set_tempo` changes; notes are quantized **once** to 50 Hz, not by rounding each MIDI delta.
