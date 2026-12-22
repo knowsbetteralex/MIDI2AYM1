@@ -535,13 +535,17 @@ def write_outputs(path: Path, blob: bytes, frames, report, csv=False):
     path.write_bytes(blob)
     path.with_suffix('.report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf8')
     if csv:
-        import csv as csvmod
-        with path.with_suffix('.frames.csv').open('w', newline='', encoding='utf8') as fh:
-            writer = csvmod.writer(fh)
-            writer.writerow(['frame'] + [f'R{i}' for i in range(14)])
-            writer.writerows([[i] + row for i, row in enumerate(frames)])
-        with path.with_suffix('.writes.csv').open('w', newline='', encoding='utf8') as fh:
-            writer = csvmod.writer(fh)
-            writer.writerow(['frame', 'register', 'value'])
-            for frame, writes in enumerate(decode_trace(blob).slots()):
-                writer.writerows((frame, register, value) for register, value in writes)
+        write_csv(path, frames, decode_trace(blob))
+
+
+def write_csv(path, frames, trace):
+    import csv
+    with path.with_suffix('.frames.csv').open('w', newline='', encoding='utf8') as fh:
+        writer = csv.writer(fh)
+        writer.writerow(['frame'] + [f'R{i}' for i in range(14)])
+        writer.writerows([i] + row for i, row in enumerate(frames))
+    with path.with_suffix('.writes.csv').open('w', newline='', encoding='utf8') as fh:
+        writer = csv.writer(fh)
+        writer.writerow(['frame', 'register', 'value'])
+        for frame, writes in enumerate(trace.slots()):
+            writer.writerows((frame, register, value) for register, value in writes)

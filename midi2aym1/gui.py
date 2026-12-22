@@ -1,4 +1,4 @@
-"""Bilingual studio workbench for MIDI -> AY AYM1/AYM2."""
+"""Bilingual studio workbench for MIDI -> AY and AYM3 banks."""
 from __future__ import annotations
 
 from math import isfinite
@@ -10,6 +10,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from .audio import Player, render_pcm, render_wav
+from .gui_bank import BankEditor
 from .core import (Drum, Event, GM_DRUM_NAMES, PERCUSSION_MODES, Settings, Song, Voice,
                    convert, synthesize, write_outputs)
 from .presets import BUILTIN_PRESETS, make_builtin_preset
@@ -79,7 +80,8 @@ class Window:
         self.drum_tone = tk.BooleanVar(root)
         self.drum_noise = tk.BooleanVar(root)
         self.error_vars = {key: tk.StringVar(root) for key in
-                           ('target', 'voice0', 'voice1', 'voice2', 'drum', 'priorities')}
+                           ('target', 'voice0', 'voice1', 'voice2', 'drum', 'priorities', 'bank')}
+        self.bank = BankEditor(self)
         self._load_drum(35)
         for var in [self.clock_var, self.loop_var, self.overflow_var, self.perc_var,
                     self.format_var, self.compression_var, self.max_dictionary_var,
@@ -158,16 +160,20 @@ class Window:
         main.rowconfigure(1, weight=1)
         heading = ttk.Frame(main)
         heading.grid(row=0, column=0, sticky='ew', pady=(0, 14))
-        self._label(heading, 'workspace', 'Title.TLabel').pack(anchor='w')
-        self._label(heading, 'workspace_hint', 'Muted.TLabel').pack(anchor='w', pady=(3, 0))
+        self.workspace = self._label(heading, 'workspace', 'Title.TLabel')
+        self.workspace.pack(anchor='w')
+        self.workspace_hint = self._label(heading, 'workspace_hint', 'Muted.TLabel')
+        self.workspace_hint.pack(anchor='w', pady=(3, 0))
         self.notebook = ttk.Notebook(main)
         self.notebook.grid(row=1, column=0, sticky='nsew')
         self._build_voices()
         self._build_drums()
         self._build_priorities()
+        self.bank.build()
         self.notebook.select(tab_index)
         self._build_report(main)
         self._build_transport(shell)
+        self.notebook.bind('<<NotebookTabChanged>>', self._tab_changed)
         self._update_source()
         self._update_report()
         self._update_buttons()
@@ -175,6 +181,18 @@ class Window:
             control.bind('<FocusIn>', lambda event: self._reveal_entry(event.widget), add='+')
         key, values = self._status_message
         self.set_status(key, **values)
+
+    def _tab_changed(self, _=None):
+        if self.bank.active:
+            self.workspace.configure(text=self.tr('bank'))
+            self.workspace_hint.configure(text=self.tr('bank_workspace'))
+            self.formats_card.pack_forget()
+        else:
+            self.workspace.configure(text=self.tr('workspace'))
+            self.workspace_hint.configure(text=self.tr('workspace_hint'))
+            self.formats_card.pack(fill='x')
+        self._update_report()
+        self._update_buttons()
 
     def _build_header(self, parent):
         header = ttk.Frame(parent)
@@ -263,6 +281,7 @@ class Window:
         ttk.Label(target, textvariable=self.error_vars['target'], style='Error.TLabel',
                   wraplength=210).pack(anchor='w', pady=(5, 0))
         formats = self._card(sidebar.content)
+        self.formats_card = formats
         formats.pack(fill='x')
         self._label(formats, 'format', 'Section.TLabel').pack(anchor='w')
         self.format_display = tk.StringVar(self.root, self.tr('format_' + self.format_var.get()))
@@ -457,15 +476,17 @@ class Window:
         self.report_state.grid(row=0, column=1, sticky='e')
         metrics = ttk.Frame(report, style='CardBody.TFrame')
         metrics.grid(row=1, column=0, sticky='ew', pady=(12, 10))
-        self.metrics = []
-        for i, key in enumerate(('duration_metric', 'bytes_metric', 'peak_metric', 'lost_metric')):
+        self.metrics, self.metric_labels = [], []
+        for i in range(4):
             metrics.columnconfigure(i, weight=1, uniform='metrics')
             cell = ttk.Frame(metrics, style='CardBody.TFrame')
             cell.grid(row=0, column=i, sticky='ew', padx=(0, 12))
             value = ttk.Label(cell, text='—', style='Metric.TLabel')
             value.pack(anchor='w')
-            self._label(cell, key, 'CardMuted.TLabel').pack(anchor='w')
+            caption = ttk.Label(cell, style='CardMuted.TLabel')
+            caption.pack(anchor='w')
             self.metrics.append(value)
+            self.metric_labels.append(caption)
         separator = ttk.Separator(report)
         separator.grid(row=2, column=0, sticky='ew')
         bottom = ttk.Frame(report, style='CardBody.TFrame')
@@ -555,8 +576,9 @@ class Window:
             self.compression_display.set(self.tr('compress_' + self.compression_var.get()))
             self.format_hint.configure(text=self.tr('format_' + self.format_var.get() + '_hint'))
             self._sync_preset_ui()
-            if not self.busy and (self.last_report is not None or was_playing):
-                self.set_status('stale' if self.last_report is not None else 'stopped')
+            report = self.bank.report if self.bank.active else self.last_report
+            if not self.busy and (report is not None or was_playing):
+                self.set_status('stale' if report is not None else 'stopped')
         for entry in getattr(self, 'entries', {}).values():
             entry.state(['!invalid'])
         for var in self.error_vars.values():
@@ -621,7 +643,7 @@ class Window:
                                          integer=field not in ('start_hz', 'end_hz'), low=low, high=high)
         return Drum(**values, tone=self.drum_tone.get(), noise=self.drum_noise.get())
 
-    def read_settings(self):
+    def read_settings(self, *, for_bank=False):
         # A failed edit must not corrupt the last good snapshot.
         cfg = Settings.from_dict(self.cfg.to_dict())
         voices = []
@@ -640,8 +662,9 @@ class Window:
         cfg.percussion = self.perc_var.get()
         cfg.format = self.format_var.get()
         cfg.compression = self.compression_var.get()
-        cfg.max_dictionary = self._number(self.max_dictionary_var, 'target:max_dictionary',
-                                          'max_dictionary', integer=True, low=0, high=MAX_DICTIONARY)
+        if not for_bank:
+            cfg.max_dictionary = self._number(self.max_dictionary_var, 'target:max_dictionary',
+                                              'max_dictionary', integer=True, low=0, high=MAX_DICTIONARY)
         cfg.midi_priorities = [self._number(var, f'priorities:{i}', 'priority', integer=True)
                                for i, var in enumerate(self.priority_vars)]
         cfg.drums[self.selected_drum] = self._drum_from_editor()
@@ -799,25 +822,36 @@ class Window:
             self.set_source(filename)
 
     def _update_report(self):
-        report = self.last_report
+        bank = self.bank.active
+        report = self.bank.report if bank else self.last_report
+        revision = self.bank.report_revision if bank else self.report_revision
+        captions = (('bank_tracks', 'bank_bytes', 'bank_phrases', 'bank_z80') if bank else
+                    ('duration_metric', 'bytes_metric', 'peak_metric', 'lost_metric'))
+        for label, key in zip(self.metric_labels, captions):
+            label.configure(text=self.tr(key))
         if report is None:
             self.report_state.configure(text=self.tr('no_report'), style='CardMuted.TLabel')
             for metric in self.metrics:
                 metric.configure(text='—', foreground=FG)
-            self.report_message.configure(text=self.tr('report_hint'), style='CardMuted.TLabel')
+            self.report_message.configure(text=self.tr('bank_empty' if bank else 'report_hint'), style='CardMuted.TLabel')
         else:
-            seconds = round(report['duration_seconds'])
-            values = (f'{seconds // 60:02d}:{seconds % 60:02d}', size_label(report['bytes']),
-                      f"{report['peak_polyphony']} → {min(3, report['peak_polyphony'])}", str(report['lost_note_instances']))
+            if bank:
+                values = (len(report['tracks']), report['bytes'], report['phrases'], report['z80_bytes'])
+            else:
+                seconds = round(report['duration_seconds'])
+                values = (f'{seconds // 60:02d}:{seconds % 60:02d}', size_label(report['bytes']),
+                          f"{report['peak_polyphony']} → {min(3, report['peak_polyphony'])}", str(report['lost_note_instances']))
             for i, (metric, value) in enumerate(zip(self.metrics, values)):
-                metric.configure(text=value, foreground=AMBER if i == 3 and report['lost_note_instances'] else FG)
-            stale = self.report_revision != self.revision
+                metric.configure(text=value, foreground=AMBER if i == 3 and report.get('lost_note_instances') else FG)
+            stale = revision != self.revision
             self.report_state.configure(text=self.tr('stale' if stale else 'current'),
                                         style='Warning.TLabel' if stale else 'Success.TLabel')
-            if report['lost_note_instances']:
+            if report.get('lost_note_instances'):
                 text, style = self.tr('loss_warning'), 'Warning.TLabel'
             elif report['warnings']:
                 text, style = self.tr('warnings', count=len(report['warnings'])), 'Warning.TLabel'
+            elif bank:
+                text, style = self.tr('bank_totals', **report), 'Success.TLabel'
             else:
                 text, style = self.tr('clean', frames=report['frames']), 'Success.TLabel'
             self.report_message.configure(text=text, style=style)
@@ -826,8 +860,12 @@ class Window:
     def _update_buttons(self):
         for control in self.mutable_controls:
             control.state(['disabled'] if self.busy else ['!disabled'])
-        for button in self.action_buttons.values():
-            button.state(['!disabled'] if self.path and not self.busy else ['disabled'])
+        self.bank.update_buttons()
+        bank = self.bank.active
+        ready = self.bank.paths if bank else self.path
+        for key, button in self.action_buttons.items():
+            button.configure(text=self.tr('bank_' + key if bank and key != 'play' else key))
+            button.state(['!disabled'] if ready and not self.busy else ['disabled'])
         pending_preview = self.busy and self.active_action in ('play', 'drum')
         self.stop_button.state(['!disabled'] if self.playing or pending_preview else ['disabled'])
         if self.busy:
@@ -849,7 +887,11 @@ class Window:
             self.set_status('preview_cancelled' if self.busy and self.active_action in ('play', 'drum') else 'stopped')
 
     def run(self, action):
-        if self.busy or self.path is None:
+        if self.busy:
+            return
+        if self.bank.active:
+            return self.bank.run(action, render_pcm)
+        if self.path is None:
             return
         try:
             cfg = self.read_settings()
@@ -932,7 +974,10 @@ class Window:
     def completed(self, action, report, pcm, output, token, revision):
         self.busy, self.active_action = False, None
         if report is not None:
-            self.last_report, self.report_revision = report, revision
+            if report['format'] == 'aym3':
+                self.bank.report, self.bank.report_revision = report, revision
+            else:
+                self.last_report, self.report_revision = report, revision
             self._update_report()
             self._update_source()
         if output:
@@ -1064,9 +1109,11 @@ class Window:
                 self.fail(str(exc))
 
     def show_report(self):
-        if self.last_report is None:
+        bank = self.bank.active
+        report = self.bank.report if bank else self.last_report
+        revision = self.bank.report_revision if bank else self.report_revision
+        if report is None:
             return
-        report = self.last_report
         dialog = tk.Toplevel(self.root)
         dialog.title(self.tr('report_summary') + ' · MIDI2AYM1')
         dialog.configure(background=BG)
@@ -1082,8 +1129,13 @@ class Window:
         scrollbar = ttk.Scrollbar(summary, command=text.yview)
         scrollbar.pack(side='right', fill='y')
         text.configure(yscrollcommand=scrollbar.set)
-        if self.report_revision != self.revision:
+        dialog.bind('<Escape>', lambda _: dialog.destroy())
+        if revision != self.revision:
             text.insert('end', self.tr('report_stale') + '\n\n')
+        if bank:
+            text.insert('end', self.bank.summary())
+            text.configure(state='disabled')
+            return
         values = [('clock', f"{report['clock_hz']:,} Hz"),
                   ('duration_metric', f"{report['duration_seconds']:.2f} s"),
                   ('bytes_metric', size_label(report['bytes'])),
@@ -1132,7 +1184,6 @@ class Window:
         if report['lost_note_instances']:
             ttk.Button(dialog, text=self.tr('to_priorities'), command=lambda: (
                 self.notebook.select(self.priorities_tab), dialog.destroy())).pack(anchor='e', padx=16, pady=(0, 16))
-        dialog.bind('<Escape>', lambda _: dialog.destroy())
 
     def _mousewheel(self, event, units=None):
         widget = self.root.winfo_containing(event.x_root, event.y_root)
@@ -1154,6 +1205,7 @@ class Window:
             return
         self._closed = True
         self.player.stop()
+        self.progress.stop()
         self.root.after_cancel(self._poll_id)
         if self._reveal_after_id is not None:
             self.root.after_cancel(self._reveal_after_id)

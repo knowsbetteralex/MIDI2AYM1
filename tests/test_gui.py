@@ -11,6 +11,8 @@ from unittest.mock import Mock, patch
 import mido
 
 from midi2aym1.core import Settings, convert, decode_aym1, decode_aym2
+from midi2aym1.aym3 import decode_aym3
+from midi2aym1.codec import decode_trace, frames_from_stream
 from midi2aym1.gui import InputError, Window
 from midi2aym1.presets import BUILTIN_PRESET_IDS, make_builtin_preset
 
@@ -346,6 +348,80 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(self.app.builtin_preset_id, 'default')
         self.assertEqual(self.app.builtin_combo.get(), self.app.tr('builtin_default'))
         self.assertTrue(self.app.entries['target:clock'].instate(['invalid']))
+
+    def test_bank_order_language_preview_and_selected_sidecars(self):
+        app = self.app
+        app.set_source(self.source)
+        bank = app.bank
+        app.notebook.select(bank.tab)
+        self.root.update()
+        self.assertTrue(app.action_buttons['play'].instate(['disabled']))
+        bank.add_current()
+        ay = Path(__file__).parent / 'fixtures' / 'spacecan' / 'game_over.aym'
+        with patch('midi2aym1.gui_bank.filedialog.askopenfilenames', return_value=[str(ay)]):
+            bank.open()
+        bank.move(-1)
+        self.assertEqual(bank.paths, [ay, self.source])
+        bank.limit.set('2')
+        app.lang_var.set('EN')
+        app.change_language()
+        self.root.update()
+        self.assertTrue(bank.active)
+        self.assertEqual(bank.tree.selection(), ('0',))
+        self.assertEqual(bank.limit.get(), '2')
+        with patch('midi2aym1.gui.render_pcm', return_value=b'pcm') as render:
+            app.run('play')
+            self.wait_for_job()
+        self.assertEqual(render.call_args.args, (frames_from_stream(decode_trace(ay.read_bytes())), 2_000_000))
+        app.player.play.assert_called_with(b'pcm')
+        app.show_report()
+        bank.tree.selection_set('1')
+        self.root.update()
+        self.assertFalse(app.playing)
+        self.assertEqual(bank.selected, 1)
+        self.assertIsNone(app.last_report)
+        app.csv_var.set(True)
+        app.loop_var.set(True)
+        self.assertEqual(app.report_state.cget('text'), app.tr('stale'))
+        dest = self.folder / 'two.aym3'
+        with patch('midi2aym1.gui.filedialog.asksaveasfilename', return_value=str(dest)):
+            app.run('export')
+        self.wait_for_job()
+        tracks = decode_aym3(dest.read_bytes())
+        self.assertEqual([x.loop_frame for x in tracks], [None, 0])
+        self.assertTrue((self.folder / 'two.002.wav').exists())
+        self.assertTrue((self.folder / 'two.002.writes.csv').exists())
+        self.assertFalse((self.folder / 'two.001.wav').exists())
+        self.assertEqual(bank.report['max_phrases'], 2)
+        bank.remove()
+        self.assertEqual(bank.paths, [ay])
+        self.assertEqual(app.report_state.cget('text'), app.tr('stale'))
+        app.notebook.select(app.voices_tab)
+        self.root.update()
+        self.assertEqual(app.report_state.cget('text'), app.tr('no_report'))
+
+    def test_spacecan_bank_controls_and_asm(self):
+        bank = self.app.bank
+        self.app.notebook.select(bank.tab)
+        folder = Path(__file__).parent / 'fixtures' / 'spacecan'
+        bank.add([folder / 'main_menu.aym'])
+        bank.spacecan.set(True)
+        self.app.run('convert')
+        self.assertTrue(self.app.error_vars['bank'].get())
+        bank.add([folder / name for name in ('midiver.aym', 'victory.aym', 'game_over.aym')])
+        bank.limit.set('129')
+        self.app.run('convert')
+        self.assertTrue(self.app.entries['bank:limit'].instate(['invalid']))
+        bank.limit.set('128')
+        self.app.clock_var.set('1773400')
+        self.app.wav_var.set(False)
+        dest = self.folder / 'music.aym3'
+        with patch('midi2aym1.gui.filedialog.asksaveasfilename', return_value=str(dest)):
+            self.app.run('export')
+        self.wait_for_job()
+        self.assertEqual(dest.stat().st_size, 3078)
+        self.assertEqual(bank.report['clock_hz'], 2_000_000)
+        self.assertIn('AY_MUSIC_GAME:', (self.folder / 'music_aym3.inc').read_text())
 
 
 if __name__ == '__main__':

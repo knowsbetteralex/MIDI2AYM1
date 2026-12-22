@@ -2,6 +2,25 @@
 
 TEXT = {
     'ru': {
+        'bank': 'Банк AYM3', 'bank_convert': 'Собрать банк', 'bank_export': 'Экспорт AYM3 →',
+        'bank_workspace': 'Расположите треки по порядку и выберите один для прослушивания.',
+        'add_tracks': '+ Файлы…', 'add_current': '+ Открытый MIDI',
+        'up': '↑ Выше', 'down': '↓ Ниже', 'remove': 'Убрать',
+        'bank_file': 'Файл', 'bank_label': 'Метка sjasmplus',
+        'bank_spacecan': 'SpaceCan · 4 трека + .inc', 'phrase_limit': 'Фразы · 0–128',
+        'bank_hint': ('Для MIDI действуют текущие настройки звука и повтора. AYM сохраняет свою частоту и цикл. '
+                      'Слушать, WAV и CSV относятся к выделенному треку. SpaceCan требует 2 МГц и порядок '
+                      '«меню, игра, победа, поражение».'),
+        'bank_empty': 'Добавьте файлы MIDI или AYM1/AYM2 и соберите банк.',
+        'bank_count': 'В банке может быть до 255 треков. Для SpaceCan нужно ровно четыре.',
+        'bank_tracks': 'треков', 'bank_bytes': 'банк, байт', 'bank_phrases': 'общих фраз', 'bank_z80': 'данные Z80, байт',
+        'bank_sizes': ('Входы {input_bytes} Б   ·   Банк {bytes} Б   ·   Экономия {saved_bytes} Б\n'
+                       'Данные Z80 {z80_bytes} Б   ·   Экономия {z80_saved_bytes} Б'),
+        'bank_breakdown': ('Потоки {stream_bytes} Б   ·   Фразы {phrases}/{max_phrases}   ·   Тела {phrase_body_bytes} Б\n'
+                           'Адреса фраз {phrase_pointer_bytes} Б   ·   Адреса циклов Z80 {loop_pointer_bytes} Б   ·   '
+                           'Заголовок и каталог ПК {pc_overhead_bytes} Б'),
+        'bank_totals': 'Слотов {slots}   ·   Записей {writes}   ·   Экономия данных Z80 {z80_saved_bytes} Б',
+        'bank_row': 'Вход {input_bytes} Б   ·   Поток {stream_bytes} Б   ·   Слотов {slots}   ·   Записей {writes}   ·   Цикл {loop}',
         'format_aym1': 'AYM1 · совместимый',
         'format_aym2': 'AYM2 · сжатый',
         'format_auto': 'Авто · меньший файл',
@@ -109,6 +128,25 @@ TEXT = {
                       '6. В игре: INCBIN "track.aym". Частота AY должна совпадать с платой.'),
     },
     'en': {
+        'bank': 'AYM3 bank', 'bank_convert': 'Build bank', 'bank_export': 'Export AYM3 →',
+        'bank_workspace': 'Arrange the tracks and select one to preview.',
+        'add_tracks': '+ Files…', 'add_current': '+ Current MIDI',
+        'up': '↑ Up', 'down': '↓ Down', 'remove': 'Remove',
+        'bank_file': 'File', 'bank_label': 'sjasmplus label',
+        'bank_spacecan': 'SpaceCan · 4 tracks + .inc', 'phrase_limit': 'Phrases · 0–128',
+        'bank_hint': ('MIDI uses the current sound and loop settings. AYM retains its own clock and loop. '
+                      'Listen, WAV and CSV use the selected track. SpaceCan requires 2 MHz and the order '
+                      'title, game, victory, game over.'),
+        'bank_empty': 'Add MIDI or AYM1/AYM2 files and build a bank.',
+        'bank_count': 'A bank holds up to 255 tracks. SpaceCan requires exactly four.',
+        'bank_tracks': 'tracks', 'bank_bytes': 'bank bytes', 'bank_phrases': 'shared phrases', 'bank_z80': 'Z80 data bytes',
+        'bank_sizes': ('Inputs {input_bytes} B   ·   Bank {bytes} B   ·   Saved {saved_bytes} B\n'
+                       'Z80 data {z80_bytes} B   ·   Saved {z80_saved_bytes} B'),
+        'bank_breakdown': ('Streams {stream_bytes} B   ·   Phrases {phrases}/{max_phrases}   ·   Bodies {phrase_body_bytes} B\n'
+                           'Phrase pointers {phrase_pointer_bytes} B   ·   Z80 loops {loop_pointer_bytes} B   ·   '
+                           'PC header and directory {pc_overhead_bytes} B'),
+        'bank_totals': '{slots} slots   ·   {writes} writes   ·   Z80 data saved {z80_saved_bytes} B',
+        'bank_row': 'Input {input_bytes} B   ·   Stream {stream_bytes} B   ·   {slots} slots   ·   {writes} writes   ·   Loop {loop}',
         'format_aym1': 'AYM1 · compatible',
         'format_aym2': 'AYM2 · compressed',
         'format_auto': 'Auto · smaller file',

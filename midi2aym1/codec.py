@@ -152,10 +152,8 @@ def decode_trace(data: bytes) -> RegisterStream:
     raise ValueError('missing END')
 
 
-def _decode(data, magic):
-    if data[:4] != magic:
-        raise ValueError(f'expected {magic.decode()} signature')
-    trace = decode_trace(data)
+def frames_from_stream(trace: RegisterStream):
+    """Reconstruct first-pass snapshots for preview and frame CSV."""
     regs = [0] * 14
     regs[7] = 63
     frames = []
@@ -163,6 +161,14 @@ def _decode(data, magic):
         for register, value in writes:
             regs[register] = value
         frames.append(regs.copy())
+    return frames
+
+
+def _decode(data, magic):
+    if data[:4] != magic:
+        raise ValueError(f'expected {magic.decode()} signature')
+    trace = decode_trace(data)
+    frames = frames_from_stream(trace)
     header = {'clock_hz': trace.clock, 'loop': trace.loop_index is not None,
               'frames': len(frames), 'loop_frame': trace.loop_frame}
     return frames, header

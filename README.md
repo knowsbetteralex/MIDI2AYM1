@@ -1,6 +1,6 @@
 # MIDI2AYM1 — SpaceCan AY music converter
 
-Desktop **MIDI → AYM1 / AYM2** converter for the ZX Spectrum 48K **SpaceCan** AY player. It runs on a PC, not on the Spectrum. The 3-channel preview synthesizes audio from the decoded 50 Hz AY register stream, **not MIDI instruments or a SoundFont**. It approximates AY square/noise generators and nonlinear output levels; real hardware may sound different. AYM1 remains the compatible default; in-game AYM2 playback requires an updated Z80 player.
+Desktop **MIDI → AYM1 / AYM2** converter and **AYM3 bank packer** for the ZX Spectrum 48K **SpaceCan** AY player. The PC preview synthesizes three channels from the decoded 50 Hz AY register stream. It approximates AY square/noise generators and nonlinear output levels. Real hardware may sound different. AYM1 remains the default. In-game AYM2 and AYM3 playback require the corresponding Z80 decoder.
 
 Source specification: [SpaceCan AYM1 format](https://github.com/knowsbetteralex/SpaceCan/blob/main/docs/aym1_format.md) and [MIDI conversion spec](https://github.com/knowsbetteralex/SpaceCan/blob/main/docs/midi_to_aym1_spec.md).
 
@@ -59,6 +59,7 @@ Built-in selection preserves the current AY clock, loop and export/compression o
 GUI features:
 
 - Open MIDI type 0/1, choose AYM1 / AYM2 / Auto under **Export format**, ▶ listen / ■ stop, export `.aym`, `.report.json`, optional `.wav`, `.frames.csv` and `.writes.csv`.
+- Use the **AYM3 bank** tab for [ordered MIDI and AYM tracks with shared phrases](#aym3-banks).
 - AY target clock presets **2,000,000 Hz** (Delta-C) / **1,773,400 Hz** (ZX 128K); loop and overflow policy.
 - **Three independent voice settings** (gain, attack/decay/sustain/release, vibrato) and source MIDI channel priorities.
 - **MIDI channel 10 General MIDI drum map**: GM notes **35–81** keep their note identities (kick on 35/36, snare 38/40, hats 42/44/46, etc.). Customize each sound's noise period, tone sweep, duration, level, and priority. Select a drum and press ▶ Drum.
@@ -137,15 +138,51 @@ all five pairs matched byte for byte.
 
 The SpaceCan Z80 player, IM2 T-state/RAM measurements and hardware/emulator
 acceptance remain the next integration stage. No SpaceCan assets or assembly
-were changed. AYM1 stays the default until that stage passes. Procedural
-instruments and phrase reuse are later experiments, outside AYM2 v1.
+were changed. AYM1 stays the default until that stage passes.
 
-## AYM3 proposal
+## AYM3 banks
 
-The [AYM3 v1 design and acceptance tests](docs/aym3_compression_spec.md) extend the
-phrase-reuse stage of the compression specification. The proposal covers a shared
-phrase dictionary, a portable bank and a compact sjasmplus export for SpaceCan.
-Implementation is pending. The current CLI, GUI and Auto selection still use AYM1 and AYM2.
+The [AYM3 v1 specification](docs/aym3_compression_spec.md) defines a portable
+bank of 1–255 tracks sharing up to 128 phrases. Use the separate `pack-aym3`
+command. Single-file conversion, legacy presets and Auto still use AYM1/AYM2.
+
+```bash
+python -m midi2aym1 pack-aym3 --profile spacecan -o music.aym3 --asm music_aym3.inc tests/fixtures/spacecan/main_menu.aym tests/fixtures/spacecan/midiver.aym tests/fixtures/spacecan/victory.aym tests/fixtures/spacecan/game_over.aym
+python -m midi2aym1 pack-aym3 -o set.aym3 --max-phrases 64 --builtin-preset compact-drums --wav --csv --track 2 first.mid second.aym
+```
+
+- The default `generic` profile accepts one or more files at the same nonzero AY clock.
+  `spacecan` requires exactly four 2,000,000 Hz inputs in **title, game, victory, game over** order.
+  File names have no effect on the mapping. `--max-phrases 0` disables the dictionary.
+- MIDI uses the usual sound options, including the clock, loop and preset.
+  Existing AYM1/AYM2 files keep their own clock, loop position and ordered register
+  events. Sound flags are rejected for a batch containing only AYM files.
+- The packer checks every slot, including empty slots and repeated R13 writes,
+  against an independent decoding of the bank before export. The JSON report
+  gives per-input sizes, slots, writes and loop frames, plus separate totals for
+  the PC file and Z80 data. Savings use the actual input file sizes, including
+  MIDI files when supplied.
+- `--asm` emits relocatable sjasmplus data. Include this file once in an AYM3
+  player build. It defines the four `AY_MUSIC_*` entries for SpaceCan (or
+  `AYM3_TRACK_000` etc. for generic banks), `AYM3_PHRASES` and `AYM3_HAS_INTRO`.
+  If any loop follows an intro, every entry is preceded by its loop address
+  or a zero word for STOP. The portable header and directory stay on the PC.
+- `--wav` and `--csv` render the first pass of every decoded track. Use `--track N`
+  to select one, starting at 1. Multi-track sidecars use `set.002.wav`,
+  `set.002.frames.csv` and `set.002.writes.csv`. Single-track names omit the number.
+
+In the **AYM3 bank** tab, add files or the open MIDI, move rows up or down,
+then select a row for **Listen**, WAV and CSV. **Build bank** checks the full list.
+**Export AYM3** writes the bank and JSON report. Selecting **SpaceCan** adds
+`music_aym3.inc` alongside `music.aym3`. The sidebar's single-track format and
+AYM2 dictionary limit do not affect the bank.
+
+The four pinned AYM1 files total 8,771 B. Repacking each into AYM2 first gives
+4,645 B. Both paths produce the same **3,078 B** bank with **79 phrases**.
+The assembled data occupy **3,046 B**, saving **1,599 B** against AYM2.
+The 4,535 slots contain 3,794 writes. The standalone `gol.aym` test bank uses
+128 phrases and 5,910 B. Game code size, IM2 timing and hardware playback need
+separate measurements in SpaceCan.
 
 ## Format / conversion notes
 
@@ -177,5 +214,11 @@ R13 retriggers, hardware-envelope bits, dictionary profitability and limits,
 arbitrary loop boundaries, first-frame tokens, WAIT 1/127, malformed/truncated
 containers, randomized register traces, over-limit AYM1 compressed into AYM2,
 all five SpaceCan samples and GUI/CLI/preset/preview integration.
+
+AYM3 tests cover the 50-byte reference vector, malformed banks, phrase and loop
+boundaries, size and duration limits, deterministic export, mixed inputs and
+the bank tab. With `sjasmplus` on PATH the suite also assembles both intro modes
+and checks the relocated bytes with a tick-by-tick test reader through a second
+loop pass or STOP.
 
 Built-in preset tests check independence from external JSON files, isolated settings snapshots, flat tonal output, CLI overrides, GUI target preservation, modified markers, localization and continued JSON import/export.
