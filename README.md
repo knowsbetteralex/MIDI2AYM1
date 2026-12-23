@@ -142,6 +142,10 @@ were changed. AYM1 stays the default until that stage passes.
 
 ## AYM3 banks
 
+**Planned work** in the [NoArp and MIDI loop specification](docs/noarp_midi_spec.md)
+covers per-track MIDI loops, exact loop length and the SpaceCan tracker preset.
+[Reference vectors](docs/noarp_vectors.json) define the expected register values.
+
 The [AYM3 v1 specification](docs/aym3_compression_spec.md) defines a portable
 bank of 1–255 tracks sharing up to 128 phrases. Use the separate `pack-aym3`
 command. Single-file conversion, legacy presets and Auto still use AYM1/AYM2.
